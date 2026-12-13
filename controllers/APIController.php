@@ -97,7 +97,7 @@ class APIController {
             // (primero los servicios: la cita no se puede borrar mientras tenga servicios asociados)
             if($id) {
                 try {
-                    $serviciosGuardados = CitaServicio::SQL("SELECT * FROM citasServicios WHERE citaId = '" . (int) $id . "'");
+                    $serviciosGuardados = CitaServicio::SQL("SELECT * FROM citasservicios WHERE citaId = '" . (int) $id . "'");
                     foreach($serviciosGuardados as $servicioGuardado) {
                         $servicioGuardado->eliminar();
                     }
@@ -110,7 +110,9 @@ class APIController {
                 }
             }
             // mysqli lanza excepción ante un error de BD: se responde en JSON para que el front muestre el error
-            echo json_encode(['resultado' => false, 'mensaje' => 'No se pudo guardar la cita']);
+            error_log('AppSalon guardar cita: ' . $e->getMessage());
+            $detalle = (($_ENV['APP_DEBUG'] ?? '') === 'true') ? ': ' . $e->getMessage() : '';
+            echo json_encode(['resultado' => false, 'mensaje' => 'No se pudo guardar la cita' . $detalle]);
             return;
         }
 
@@ -128,7 +130,7 @@ class APIController {
             // Si la cita ya fue eliminada (doble clic u otra pestaña) no hay nada que borrar
             if($cita) {
                 // Primero se eliminan los servicios de la cita para no dejar registros huérfanos
-                $serviciosCita = CitaServicio::SQL("SELECT * FROM citasServicios WHERE citaId = '" . (int) $cita->id . "'");
+                $serviciosCita = CitaServicio::SQL("SELECT * FROM citasservicios WHERE citaId = '" . (int) $cita->id . "'");
                 foreach($serviciosCita as $servicioCita) {
                     $servicioCita->eliminar();
                 }
