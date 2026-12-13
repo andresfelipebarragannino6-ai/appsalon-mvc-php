@@ -1,0 +1,14 @@
+{
+    "require": {
+        "phpmailer/phpmailer": "^6.9",
+        "vlucas/phpdotenv": "^5.8"
+    },
+    "autoload": {
+        "psr-4": {
+            "Controllers\\": "./controllers",
+            "Model\\": "./models",
+            "Classes\\": "./classes",
+            "MVC\\": "./"
+        }
+    }
+}
