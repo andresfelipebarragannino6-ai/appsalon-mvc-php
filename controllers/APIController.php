@@ -13,14 +13,27 @@ class APIController {
         echo json_encode($servicio);
     }
 
+    // Responde SIEMPRE con JSON limpio: descarta cualquier warning/notice que PHP haya
+    // escrito antes (en el hosting suele estar display_errors activo). Si esa salida extra
+    // se mezcla con el JSON, el navegador no puede leer la respuesta, muestra "error" aunque
+    // la cita sí se guardó y el usuario vuelve a reservar: así se creaban citas repetidas.
+    private static function responderJSON(array $datos) : void {
+        while(ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/json');
+        echo json_encode($datos);
+        exit;
+    }
+
     public static function guardar() {
 
-        header('Content-Type: application/json');
+        ob_start();
+        ini_set('display_errors', '0');
 
         // Solo un usuario autenticado puede reservar y la cita siempre queda a su nombre
         if(!isset($_SESSION['login'])) {
-            echo json_encode(['resultado' => false, 'mensaje' => 'Debes iniciar sesión para reservar una cita']);
-            return;
+            self::responderJSON(['resultado' => false, 'mensaje' => 'Debes iniciar sesión para reservar una cita']);
         }
         $_POST['usuarioId'] = $_SESSION['id'];
         // Siempre es una cita nueva: un id enviado desde fuera sobrescribiría la cita de otra persona
@@ -62,8 +75,18 @@ class APIController {
         }
 
         if(!$datosValidos) {
-            echo json_encode(['resultado' => false, 'mensaje' => 'Los datos de la cita no son válidos']);
-            return;
+            self::responderJSON(['resultado' => false, 'mensaje' => 'Los datos de la cita no son válidos']);
+        }
+
+        // Evita citas repetidas: el mismo usuario no puede reservar dos veces la misma fecha y hora
+        // (cubre doble clic, reintentos y peticiones simultáneas que llegan al servidor)
+        $mensajeRepetida = 'Ya tienes una cita reservada para esa fecha y hora';
+        $citaRepetida = Cita::SQL(
+            "SELECT * FROM citas WHERE usuarioId = " . (int) $_POST['usuarioId'] .
+            " AND fecha = '" . $fecha . "' AND hora = '" . $hora . "' LIMIT 1"
+        );
+        if(count($citaRepetida) > 0) {
+            self::responderJSON(['resultado' => false, 'mensaje' => $mensajeRepetida]);
         }
 
         $id = null;
@@ -75,8 +98,7 @@ class APIController {
 
             // Si la cita no se pudo guardar no se almacenan los servicios
             if(!$resultado['resultado']) {
-                echo json_encode(['resultado' => false, 'mensaje' => 'No se pudo guardar la cita']);
-                return;
+                self::responderJSON(['resultado' => false, 'mensaje' => 'No se pudo guardar la cita']);
             }
 
             $id = $resultado['id'];
@@ -111,12 +133,18 @@ class APIController {
             }
             // mysqli lanza excepción ante un error de BD: se responde en JSON para que el front muestre el error
             error_log('AppSalon guardar cita: ' . $e->getMessage());
+
+            // 1062 = clave única duplicada (índice unico_cita_usuario_fecha_hora): otra petición idéntica
+            // ganó la carrera. Se informa igual que en la validación anterior.
+            if((int) $e->getCode() === 1062) {
+                self::responderJSON(['resultado' => false, 'mensaje' => $mensajeRepetida]);
+            }
+
             $detalle = (($_ENV['APP_DEBUG'] ?? '') === 'true') ? ': ' . $e->getMessage() : '';
-            echo json_encode(['resultado' => false, 'mensaje' => 'No se pudo guardar la cita' . $detalle]);
-            return;
+            self::responderJSON(['resultado' => false, 'mensaje' => 'No se pudo guardar la cita' . $detalle]);
         }
 
-        echo json_encode(['resultado' => $resultado]);
+        self::responderJSON(['resultado' => true, 'id' => $id]);
     }
 
     public static function eliminar() {

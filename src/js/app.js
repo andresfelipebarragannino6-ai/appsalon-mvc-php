@@ -10,6 +10,9 @@ const cita = {
     servicios: []
 }
 
+// true mientras se envía una cita: bloquea cualquier segundo envío
+let reservando = false;
+
 document.addEventListener('DOMContentLoaded', function() {
     iniciarApp();
 });
@@ -341,6 +344,10 @@ function mostrarResumen() {
 
 async function reservarCita() {
 
+    // Si ya hay una reserva en curso se ignoran los clics repetidos
+    if(reservando) return;
+    reservando = true;
+
     const { fecha, hora, servicios, id } = cita;
     const idServicios = servicios.map( servicio => servicio.id) // Itera con "map" y las coincidencias las almacena
     const datos = new FormData();
@@ -349,7 +356,6 @@ async function reservarCita() {
     datos.append('usuarioId', id);
     datos.append('servicios', idServicios);
 
-    // Evita que se reserve la misma cita varias veces por clics repetidos
     const botonReservar = document.querySelector('.contenido-resumen .boton');
     if(botonReservar) botonReservar.disabled = true;
 
@@ -367,19 +373,24 @@ async function reservarCita() {
         const resultado = await respuesta.json();
 
         if(resultado.resultado) {
-            Swal.fire({
+            // Se mantiene "reservando" en true hasta que el usuario cierre la alerta
+            await Swal.fire({
                 icon: 'success',
                 title: 'Cita Creada',
                 text: 'Tu cita fue creada correctamente',
-                confirmButtonText: 'OK'
-            }).then(() => {
-                window.location.reload();
+                confirmButtonText: 'OK',
+                allowOutsideClick: false,
+                allowEscapeKey: false
             });
+
+            // Al presionar OK se vuelve al inicio para crear otra cita
+            reiniciarCita();
         } else {
             mensajeError = resultado.mensaje || 'No se pudo guardar la cita';
             throw new Error(mensajeError);
         }
     } catch (error) {
+        reservando = false;
         if(botonReservar) botonReservar.disabled = false;
         Swal.fire({
             icon: 'error',
@@ -387,6 +398,22 @@ async function reservarCita() {
             text: mensajeError
         }) 
     }
+}
 
-    // console.log([...datos]);
+// Deja el formulario como nuevo (sin recargar la página) para que el usuario pueda crear otra cita
+function reiniciarCita() {
+    cita.fecha = '';
+    cita.hora = '';
+    cita.servicios = [];
+
+    document.querySelectorAll('.servicio.seleccionado').forEach( servicio => servicio.classList.remove('seleccionado') );
+    document.querySelector('#fecha').value = '';
+    document.querySelector('#hora').value = '';
+
+    paso = pasoInicial;
+    botonesPaginador();   // Muestra el paso 1 y actualiza los botones
+    mostrarResumen();     // Limpia el resumen anterior (y su botón "Reservar Cita")
+
+    reservando = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 }
